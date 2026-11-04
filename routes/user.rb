@@ -11,7 +11,7 @@ class Api
         # POST '/api/user/login'
         r.is 'login' do
           halt(403, 'Access denied') if Ban.banned_ip?(request.ip)
-          verify_turnstile!
+          # verify_turnstile!
           halt(400, 'Could not find user') unless (user = User.by_email(r.params['email']))
           halt(401, 'Incorrect password') unless Auth.password_match?(user.password, r.params['password'])
           halt(403, 'This account has been banned') if Ban.banned_account?(user.id)

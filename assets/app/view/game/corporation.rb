@@ -270,7 +270,7 @@ module View
 
         holdings =
           if !@corporation.corporation? || @corporation.floated? || @corporation.trains.any?
-            h(:div, holdings_props, [render_trains, render_cash])
+            h(:div, holdings_props, [*(card_shows_trains? ? [render_trains] : []), render_cash])
           elsif @corporation.cash.positive?
             h(:div, holdings_props, [render_to_float, render_cash])
           else
@@ -338,6 +338,14 @@ module View
         props = { style: { textAlign: 'center' } }
         props[:style][:maxWidth] = '3.5rem' if @corporation.cash.positive? && @corporation.tokens.size > 3
         h(:div, props, @game.float_str(@corporation))
+      end
+
+      # opt-in (a game that defines card_shows_trains?): the trains line is
+      # left out for companies the game says never own trains
+      def card_shows_trains?
+        return true unless @game.respond_to?(:card_shows_trains?)
+
+        @game.card_shows_trains?(@corporation)
       end
 
       def render_trains

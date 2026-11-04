@@ -344,6 +344,13 @@ module Engine
         end
 
         # Card display (opt-in method used by the shared corporation card):
+        # Finance Houses and Construction Companies never own trains, so
+        # their cards show no trains line; Railways keep it ("None" included)
+        def card_shows_trains?(corporation)
+          !financial?(corporation)
+        end
+
+        # Card display (opt-in method used by the shared corporation card):
         # the name of the player at the top of a started company's chain
         def card_controller_name(corporation)
           return nil if !corporation&.corporation? || corporation.retired || !corporation.owner

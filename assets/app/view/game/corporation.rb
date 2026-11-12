@@ -268,11 +268,18 @@ module View
           },
         }
 
+        held = render_card_holdings
         holdings =
           if !@corporation.corporation? || @corporation.floated? || @corporation.trains.any?
-            h(:div, holdings_props, [*(card_shows_trains? ? [render_trains] : []), render_cash])
+            items = card_shows_trains? ? [render_trains, render_cash] : [render_cash]
+            items << held if held
+            h(:div, holdings_props, items)
           elsif @corporation.cash.positive?
-            h(:div, holdings_props, [render_to_float, render_cash])
+            items = [render_to_float, render_cash]
+            items << held if held
+            h(:div, holdings_props, items)
+          elsif held
+            h(:div, holdings_props, [render_to_float, held])
           else
             h(:div, [render_to_float])
           end
@@ -346,6 +353,18 @@ module View
         return true unless @game.respond_to?(:card_shows_trains?)
 
         @game.card_shows_trains?(@corporation)
+      end
+
+      # opt-in (a game that defines card_holdings_value): after the cash, the
+      # value of the shares the company holds, e.g. "Holdings $340"; nil (no
+      # line) when the game gives no value for this company
+      def render_card_holdings
+        return nil unless @game.respond_to?(:card_holdings_value)
+
+        value = @game.card_holdings_value(@corporation)
+        return nil if value.nil?
+
+        render_header_segment("Holdings #{@game.format_currency(value)}", 'Value of the shares it holds, at market price')
       end
 
       def render_trains

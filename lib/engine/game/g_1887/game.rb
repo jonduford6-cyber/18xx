@@ -347,7 +347,18 @@ module Engine
         # Finance Houses and Construction Companies never own trains, so
         # their cards show no trains line; Railways keep it ("None" included)
         def card_shows_trains?(corporation)
-          !financial?(corporation)
+          !financial?(corporation) && corporation != lombard
+        end
+
+        # Card display (opt-in method used by the shared corporation card):
+        # a Finance House's or Construction Company's holdings, the value of
+        # every certificate it holds in other companies, each valued as the
+        # engine values certificates (certificate_value); nil for every other
+        # company (no line)
+        def card_holdings_value(corporation)
+          return nil unless financial?(corporation)
+
+          corporation.shares.reject { |sh| sh.corporation == corporation }.sum { |sh| certificate_value(sh) }
         end
 
         # Card display (opt-in method used by the shared corporation card):

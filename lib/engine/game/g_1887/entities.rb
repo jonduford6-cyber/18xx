@@ -53,7 +53,7 @@ module Engine
           {
             name: 'Baring & Robertson Credit',
             sym: 'BRC',
-            value: 60,
+            value: 110,
             revenue: 15,
             desc: 'Its buyer at the Initial Auction receives a 10% BAGS (RR) share. Once per game, in a Stock Round turn, its owner may move the Confidence Track back one space; it closes at phase 5.',
             abilities: [],
@@ -62,7 +62,7 @@ module Engine
           {
             name: 'Petro & Ladd Construction Contract',
             sym: 'PLC',
-            value: 75,
+            value: 100,
             revenue: 15,
             desc: 'Its buyer at the Initial Auction receives a 10% BAGS (RR) share, and it closes at phase 5.',
             abilities: [],
@@ -71,7 +71,7 @@ module Engine
           {
             name: 'Robert Stephenson & Co. Locomotive Order',
             sym: 'RSL',
-            value: 90,
+            value: 130,
             revenue: 15,
             desc: 'Its buyer at the Initial Auction receives a 10% BAGS (RR) share; it pays its owner 10% of the price of the first train bought from the bank in each Operating Round set, and closes at phase 5.',
             abilities: [],

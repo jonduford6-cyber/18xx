@@ -309,10 +309,11 @@ module Engine
         end
 
         # The standard token merger (as 1828, 1867): where both have a token
-        # in the same city one is removed, the retired charter's tokens
-        # become the survivor's; over the survivor's station limit its
-        # president first removes the excess (Step::MergeTokens, the shared
-        # ReduceTokens step)
+        # in the same city the survivor's is removed and the retired
+        # charter's becomes the survivor's; every other token of the retired
+        # charter becomes the survivor's too. Over its station limit (or with
+        # two tokens in one hex) the survivor's president then removes its
+        # own tokens (Step::MergeTokens, the shared ReduceTokens step)
         def merge_tokens!(survivor, retired)
           step = @round.steps.find { |s| s.is_a?(G1887::Step::MergeTokens) }
           shared = survivor.tokens.select(&:used).map(&:city) & retired.tokens.select(&:used).map(&:city)
@@ -320,12 +321,13 @@ module Engine
             @log << "#{survivor.name} and #{retired.name} both have a token in #{city.hex.id}: one stays, #{survivor.name}'s"
           end
           step.remove_duplicate_tokens(survivor, [retired])
-          if step.tokens_above_limits?(survivor, [retired])
-            @round.corporations_removing_tokens = [survivor, retired]
-            excess = (survivor.tokens + retired.tokens).count(&:used) - STATION_LIMIT.fetch(survivor.id)
+          step.absorb_tokens!(survivor, [retired])
+          if step.tokens_above_limits?(survivor)
+            @round.corporations_removing_tokens = [survivor]
+            excess = [survivor.tokens.count(&:used) - STATION_LIMIT.fetch(survivor.id), 1].max
             @log << "#{survivor.name} must remove #{excess} station token#{excess == 1 ? '' : 's'}"
           else
-            step.move_tokens_to_surviving(survivor, [retired], check_tokenable: false)
+            step.move_tokens_to_surviving(survivor)
           end
         end
 

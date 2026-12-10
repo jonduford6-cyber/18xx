@@ -6,7 +6,7 @@ module Engine
   module Game
     module G1887
       module Step
-        # Contested merger: each voting block in turn, clockwise from the
+        # A merger proposal: each voting block in turn, clockwise from the
         # proposer, casts all its votes yes or no (as 18Ireland's
         # MergerVote: standard Choose buttons). The heading names the holder
         # and its number of votes. The bank pool votes last, automatically

@@ -9,8 +9,9 @@ module Engine
         # 11.3.4: after a merge, each holder of one unpaired unit chooses, in
         # stock market order: half the merged price in cash from the bank,
         # or pay the other half for a whole new certificate (only while one
-        # nobody received (in the bank pool), and only if it can pay; Lombard
-        # Street pays from its own treasury first, then its owner)
+        # nobody received (in the bank pool), only if it can pay and stays
+        # within 60% control; Lombard Street pays from its own treasury
+        # first, then its owner)
         class MergeChoices < Engine::Step::Base
           def actions(entity)
             return [] unless entity == current_entity
@@ -50,8 +51,11 @@ module Engine
             holder.minor? ? [holder, holder.owner] : [holder]
           end
 
+          # Only while a certificate nobody received is in the bank pool, if
+          # the holder can pay, and never over 60% control (10.6)
           def can_buy?(holder)
-            @round.merge_spare.positive? && payers(holder).sum(&:cash) >= half
+            @round.merge_spare.positive? && payers(holder).sum(&:cash) >= half &&
+              @game.control_ok?(holder, survivor, @game.unit_percent(survivor))
           end
 
           def choice_name

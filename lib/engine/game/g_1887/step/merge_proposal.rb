@@ -6,9 +6,10 @@ module Engine
   module Game
     module G1887
       module Step
-        # Merger Round: the current player proposes one merger (Contested
-        # merger: put to a vote) or passes. Standard Choose buttons
-        # ("Propose BAGS+SFW") and the standard Pass button.
+        # Merger Round: the current player proposes one merger of two
+        # Railways, put to a vote of the holders (Step::MergeVote), or
+        # passes. Standard Choose buttons ("Propose BAGS+SFW") and the
+        # standard Pass button.
         class MergeProposal < Engine::Step::Base
           def actions(entity)
             return [] if entity != current_entity || !entity.player? || options(entity).empty?
@@ -29,7 +30,7 @@ module Engine
           end
 
           def options(entity)
-            @game.proposal_options(entity, @game.merge_style == :control ? 'Announce' : 'Propose')
+            @game.proposal_options(entity)
           end
 
           def choice_name
@@ -46,43 +47,14 @@ module Engine
             raise GameError, "#{player.name} cannot propose that merger now" unless option
 
             player.unpass!
-            _, _, survivor, retired = option
-            @round.proposal = { proposer: player, survivor: survivor, retired: retired }
-            if @game.merge_style == :control
-              start_auction(player, survivor, retired)
-            else
-              start_vote(player, survivor, retired)
-            end
-            pass! # the proposal is the player's turn
-          end
-
-          # Purchase of control: the announcer first, then the other eligible
-          # players clockwise
-          def start_auction(player, survivor, retired)
-            min = @game.control_min_bid(survivor, retired)
-            @log << "#{player.name} announces the merger of #{survivor.name} and #{retired.name} " \
-                    "(#{survivor.name} keeps its charter); minimum bid #{@game.format_currency(min)}"
-            bidders = @game.clockwise_from(player).select do |p|
-              p == player || @game.control_eligible?(p, survivor, retired, min)
-            end
-            @round.auction = {
-              announcer: player,
-              survivor: survivor,
-              retired: retired,
-              min: min,
-              high_bid: nil,
-              high_bidder: nil,
-              bidders: bidders,
-            }
-          end
-
-          def start_vote(player, survivor, retired)
-            @log << "#{player.name} proposes a merger of #{survivor.name} and #{retired.name} " \
-                    "(#{survivor.name} keeps its charter)"
-            @round.to_vote = @game.vote_blocks(player, survivor, retired).map { |p, h, n| [p, h, n] }
+            _, _, a, b = option
+            @log << "#{player.name} proposes a merger of #{a.name} and #{b.name}"
+            @round.proposal = { proposer: player, a: a, b: b }
+            @round.to_vote = @game.vote_blocks(player, a, b).map { |p, h, n| [p, h, n] }
             @round.votes_yes = 0
             @round.votes_no = 0
             @game.decide_vote! if @round.to_vote.empty?
+            pass! # the proposal is the player's turn
           end
 
           def process_pass(action)

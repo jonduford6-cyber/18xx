@@ -182,9 +182,11 @@ module Engine
 
         TRAINS = [
           { name: '2', distance: 2, price: 80, rusts_on: '4', num: 7 },
-          { name: '3', distance: 3, price: 150, rusts_on: '5', num: 5 },
-          { name: '4', distance: 4, price: 250, rusts_on: '6', num: 3 },
-          { name: '5', distance: 5, price: 400, rusts_on: 'D', num: 3, events: [{ 'type' => 'close_privates' }] },
+          # 5-trains are permanent: the 6-train rusts the 3-trains, the Diesel
+          # the 4-trains, and the 5-train rusts nothing
+          { name: '3', distance: 3, price: 150, rusts_on: '6', num: 5 },
+          { name: '4', distance: 4, price: 250, rusts_on: 'D', num: 3 },
+          { name: '5', distance: 5, price: 400, num: 3, events: [{ 'type' => 'close_privates' }] },
           { name: '6', distance: 6, price: 500, num: 3, events: [{ 'type' => 'kilometric_clawback' }] },
           { name: 'D', distance: 999, price: 700, num: 'unlimited', events: [{ 'type' => 'diesel_bought' }] },
         ].freeze
@@ -583,10 +585,10 @@ module Engine
           lombard.add_ability(@confidence_ability) unless lombard.all_abilities.include?(@confidence_ability)
         end
 
-        # 50% of a company's certificates at most in the bank pool, for every
-        # sale, Issue and Reissue; no limit with the optional rule
-        def market_share_limit(corporation = nil)
-          optional_rules.include?(:no_bank_pool_limit) ? 100 : super
+        # No bank pool limit: sales and issues may put any number of a
+        # company's certificates into the bank pool
+        def market_share_limit(_corporation = nil)
+          100
         end
 
         # 11.3.5 / 11.3.1: one ordinary certificate a company may move from
@@ -608,9 +610,8 @@ module Engine
           share if share && corporation.cash >= corporation.share_price.price * share.num_shares
         end
 
-        # Issue / Reissue: certificates from the company's treasury to the
-        # bank pool, all at the current market price; then down one row per
-        # certificate
+        # Issue: certificates from the company's treasury to the bank pool,
+        # all at the current market price; then down one row per certificate
         def issue_shares(corporation, shares, verb: 'issues')
           bundle = ShareBundle.new(shares)
           bundle.share_price = corporation.share_price.price
@@ -662,78 +663,17 @@ module Engine
           super
         end
 
-        # Optional rule: permanent 5-trains. The 5-train rusts nothing and is
-        # never rusted; the 6-train rusts the 3-trains; the Diesel rusts the
-        # 4-trains. (The 4-train still rusts the 2-trains.) The Info tab's
-        # train table reads these values.
-        def game_trains
-          return super unless optional_rules.include?(:permanent_five_trains)
-
-          super.map do |train|
-            case train[:name]
-            when '3' then train.merge(rusts_on: '6')
-            when '4' then train.merge(rusts_on: 'D')
-            when '5' then train.except(:rusts_on)
-            else train
-            end
-          end
-        end
-
-        # Optional rule: higher revenues. Every stop a train counts (city,
-        # town or off-board) is worth $10 more. All revenue sums (the route
-        # screen, the auto-router, dividends, the last run) come through here;
-        # the numbers printed on the tiles do not change.
-        HIGHER_REVENUE_PER_STOP = 10
-
-        def revenue_for(route, stops)
-          revenue = super
-          return revenue unless optional_rules.include?(:higher_revenues)
-
-          revenue + (HIGHER_REVENUE_PER_STOP * stops.size)
-        end
-
-        # Display only: the map draws every stop's number plus $10 with the
-        # option (zero stays zero: such a stop draws nothing). Never used by
-        # the engine.
-        def display_revenue(revenue)
-          return revenue unless optional_rules.include?(:higher_revenues)
-          return revenue unless revenue.is_a?(Numeric) && revenue.positive?
-
-          revenue + HIGHER_REVENUE_PER_STOP
-        end
-
         FINANCE_HOUSES = %w[BB HAM MUR].freeze
 
         CONSTRUCTION_COS = %w[BWW J&MC MEIG].freeze
         SEED_RAILWAYS = %w[SFW BBNW ANW BAP].freeze
 
-        # Option no_construction_companies: the three Construction Companies
-        # do not exist (they are left out of the corporation list)
-        def no_construction_companies?
-          optional_rules.include?(:no_construction_companies)
-        end
-
         def construction_cos
-          no_construction_companies? ? [] : CONSTRUCTION_COS
-        end
-
-        def game_corporations
-          return super unless no_construction_companies?
-
-          super.reject { |c| CONSTRUCTION_COS.include?(c[:sym]) }
+          CONSTRUCTION_COS
         end
 
         def setup
-          # A safety net behind the creation form's MUTEX_RULES (an imported
-          # or hand-made game could still carry both)
-          if optional_rules.include?(:contested_merger) && optional_rules.include?(:purchase_of_control)
-            raise GameError, 'Choose at most one merger style: Contested merger or Purchase of control, not both'
-          end
-
           super
-          if two_players? && optional_rules.include?(:contested_merger)
-            @log << 'Contested merger needs three or more players; the friendly merger is used.'
-          end
           # 2: the seating order, as the players were seated when the game
           # began (a list of ids nothing re-sorts: @players is re-sorted into
           # priority order after the auction and every Stock Round)
@@ -933,24 +873,15 @@ module Engine
         # Each Finance House gets 20% of a random Construction Company;
         # each Construction Company gets 10% of a random Railway.
         # The fourth Railway is left undealt.
-        #
-        # Option no_construction_companies: each Finance House holds the 10%
-        # of a random seed Railway itself (no Construction Company in between)
         def deal_corporate_seeds
-          if no_construction_companies?
-            deal_to_corporations(FINANCE_HOUSES, SEED_RAILWAYS)
-          else
-            deal_to_corporations(FINANCE_HOUSES, construction_cos)
-            deal_to_corporations(construction_cos, SEED_RAILWAYS)
-          end
+          deal_to_corporations(FINANCE_HOUSES, construction_cos)
+          deal_to_corporations(construction_cos, SEED_RAILWAYS)
         end
 
         # Each Charter card names the Construction Company seed share its
         # Finance House really holds (dealt at random, so the text is made
         # after the deal)
         def name_charter_seeds
-          return name_charter_railways if no_construction_companies?
-
           CHARTERS.each do |sym, fh_id|
             next unless company_by_id(sym)
 
@@ -963,23 +894,6 @@ module Engine
               "Gives its buyer the 40% president's certificate of #{plain.call(fh)}, which floats at once with the " \
               'winning bid in its treasury and a par of at most half the bid. ' \
               "It holds a 20% seed in #{plain.call(cc)} (#{cc.name}), and closes at the start of the first Stock Round."
-          end
-        end
-
-        # Option no_construction_companies: each Charter card names the seed
-        # Railway its Finance House holds and will start
-        def name_charter_railways
-          CHARTERS.each do |sym, fh_id|
-            next unless company_by_id(sym)
-
-            fh = corporation_by_id(fh_id)
-            railway = fh.shares.map(&:corporation).find { |c| SEED_RAILWAYS.include?(c.id) }
-            next unless railway
-
-            company_by_id(sym).desc =
-              "Gives its buyer the 40% president's certificate of #{fh.full_name.sub(/ \((FH|CC)\)\z/, '')} (FH), " \
-              'which floats at once with the winning bid in its treasury and a par of at most half the bid. ' \
-              "It holds a 10% seed in #{railway.name} (RR), and closes at the start of the first Stock Round."
           end
         end
 
@@ -1042,8 +956,7 @@ module Engine
         # Entities tab: each player's column lists the corporations that
         # player controls in tree order, every corporation right after its
         # president (Finance House, its Construction Companies, their
-        # Railways; with the option no_construction_companies: Finance
-        # House, its Railways). The player's own Railways come first (BAGS, BAWR, then
+        # Railways). The player's own Railways come first (BAGS, BAWR, then
         # by name); other siblings in operating order, then name. A
         # corporation caught in an unexpected loop of presidents goes last
         # in the first player's column, so no card is ever hidden.
@@ -1081,8 +994,7 @@ module Engine
         # One entry per player, in the order given: [player, Lombard Street
         # (if the player owns it), the companies the player presides over
         # directly (BAGS, BAWR, Finance Houses, Construction Companies, other
-        # Railways; no Construction Companies under the option
-        # no_construction_companies), the companies below them (through a corporation or
+        # Railways), the companies below them (through a corporation or
         # Lombard Street) grouped by chain, as the Entities tab orders them].
         # Every started company is in exactly one entry.
         def stock_round_columns(players)
@@ -1186,10 +1098,7 @@ module Engine
         end
 
         # 0 Finance House, 1 Construction Company, 2 Railway: a corporation
-        # buys only from a higher tier number (11.3.3). Under the option
-        # no_construction_companies there is no tier 1: the chain is
-        # Railway (2), Finance House (0), player; every test of tier == 2
-        # and every "> tier" comparison stays valid
+        # buys only from a higher tier number (11.3.3)
         def tier(corporation)
           return 0 if finance_house?(corporation)
 
@@ -1353,15 +1262,6 @@ module Engine
           fresh + restartable_railways
         end
 
-        # Option no_construction_companies: the Railways a Finance House may
-        # start, exactly as a Construction Company could (10.5): ANY seed
-        # Railway never started (whoever holds its 10% seed: the seed stays
-        # where it is and counts as sold), Entre Rios from phase 4, and any
-        # retired Railway that has a city it may choose as its home
-        def finance_house_startable_railways(_house)
-          startable_railways
-        end
-
         # Part B: retired Railways that can start again (their home, chosen and
         # placed at the start: any city with an open station space connected by
         # track to Buenos Aires; none, no start)
@@ -1384,12 +1284,7 @@ module Engine
         # own paths) to the Buenos Aires city (F16) that does not pass through
         # a city filled by other Railways' tokens (it may be entered, not
         # passed, as for trains), an off board location or the ferry hexes
-        #
-        # Without the option strict_home_city the old rule stands: any city
-        # with an open space reached from F16 along tile exits
         def home_token_locations(corporation)
-          return old_home_token_locations(corporation) unless optional_rules.include?(:strict_home_city)
-
           start = hex_by_id('F16').tile.cities.first
           return [] unless start
 
@@ -1412,23 +1307,6 @@ module Engine
             end
           end
           seen.keys.select { |n| n.city? && n.tokenable?(corporation, free: true) }.map(&:hex).uniq
-        end
-
-        def old_home_token_locations(corporation)
-          start = hex_by_id('F16')
-          seen = { start => true }
-          queue = [start]
-          until queue.empty?
-            hex = queue.shift
-            hex.tile.exits.each do |edge|
-              other = hex.neighbors[edge]
-              next if !other || seen[other] || !other.tile.exits.include?(hex.invert(edge))
-
-              seen[other] = true
-              queue << other
-            end
-          end
-          seen.keys.select { |h| h.tile.cities.any? { |city| city.tokenable?(corporation, free: true) } }
         end
 
         # Part B: a player starts a retired Finance House again: the amount
@@ -1607,26 +1485,16 @@ module Engine
           @pending_markers = []
         end
 
-        # The merger style chosen at creation: :friendly (the default Merge
-        # action), :contested (a Merger Round with a vote) or :control (a
-        # Merger Round with an auction for control)
-        def merge_style
-          return :friendly if two_players? # a vote of two can tie
-          return :contested if optional_rules.include?(:contested_merger)
-          return :control if optional_rules.include?(:purchase_of_control)
-
-          :friendly
-        end
-
-        # With a merger variant, a Merger Round follows each Operating Round
-        # set, before the next Stock Round
+        # A Merger Round follows each Operating Round set once the first
+        # 4-train has been bought (mergers_allowed?), before the next Stock
+        # Round
         def next_round!
           if @round.is_a?(G1887::Round::Merger)
             @round = new_stock_round
             return
           end
-          return super if merge_style == :friendly || !@round.is_a?(Engine::Round::Operating) ||
-                          @round.round_num < @operating_rounds || !mergers_allowed? # before green: no Merger Round
+          return super if !@round.is_a?(Engine::Round::Operating) || @round.round_num < @operating_rounds ||
+                          !mergers_allowed?
 
           @turn += 1
           or_round_finished
@@ -1639,8 +1507,8 @@ module Engine
             G1887::Step::MergeChoices,
             G1887::Step::MergeTokens,
             G1887::Step::DiscardTrain,
+            G1887::Step::MergeSurvivor,
             G1887::Step::MergeVote,
-            G1887::Step::MergeAuction,
             G1887::Step::MergeProposal,
           ])
         end
@@ -1651,8 +1519,6 @@ module Engine
             G1887::Step::KilometricPayment,
             G1887::Step::HomeToken,
             G1887::Step::FinancialTurn,
-            G1887::Step::MergeChoices,
-            G1887::Step::MergeTokens,
             G1887::Step::Bankrupt,
             G1887::Step::Exchange,
             G1887::Step::SpecialTrack,
@@ -1742,8 +1608,7 @@ module Engine
         end
 
         # The operating-order row on the Game tab: a short type tag after the
-        # company's name (display only); 'CC' is never returned under the
-        # option no_construction_companies
+        # company's name (display only)
         def entity_type_tag(entity)
           return unless entity.corporation?
 
@@ -2051,28 +1916,8 @@ module Engine
           (@completed_operating_turns ||= []).include?(corporation)
         end
 
-        # 9.9: a merged company may merge again once it has taken a turn in an
-        # Operating Round. This marker (separate from the list above, which
-        # decides who operates) is set by a merger and clears at the end of
-        # the survivor's next turn.
-        def merged_since_turn?(corporation)
-          (@merged_since_turn ||= {}).key?(corporation)
-        end
-
-        # The turn in which a company merges does not count: when the survivor
-        # is the one operating (it proposed), its current turn ends first
-        def mark_merged!(corporation)
-          operating = @round.respond_to?(:current_operator) && @round.current_operator == corporation
-          (@merged_since_turn ||= {})[corporation] = operating ? :this_turn : :later
-        end
-
         def after_end_of_operating_turn(operator)
           super
-          if (@merged_since_turn ||= {})[operator] == :this_turn
-            @merged_since_turn[operator] = :later
-          else
-            @merged_since_turn.delete(operator)
-          end
           return if !operator.corporation? || operator.retired || completed_operating_turn?(operator)
 
           (@completed_operating_turns ||= []) << operator
@@ -2116,9 +1961,10 @@ module Engine
           step&.active? ? step.issuable_shares(corporation) : []
         end
 
-        # 11.3.1: up to how many certificates a company may reissue from its
-        # own treasury at once (pool limit; no change of presidency)
-        def reissuable_shares(corporation)
+        # 11.3.1 Issue: up to how many certificates a Finance House or
+        # Construction Company may issue from its own treasury at once (pool
+        # limit; no change of presidency)
+        def issuable_treasury_shares(corporation)
           return [] unless corporation.share_price
 
           shares = corporation.shares_of(corporation).select { |sh| sh.buyable && !sh.president }

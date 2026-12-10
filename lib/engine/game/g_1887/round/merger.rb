@@ -6,8 +6,8 @@ module Engine
   module Game
     module G1887
       module Round
-        # The merger variants' Merger Round (after each Operating Round set),
-        # as 18Ireland's: the players in priority order each propose one
+        # The Merger Round (after each Operating Round set, from the first
+        # 4-train), as 18Ireland's: the players in priority order each propose one
         # merger or pass, round the table until all have passed in turn; a
         # player who passed may propose later. The resolution steps
         # (unpaired choices, tokens, trains) run inside it.

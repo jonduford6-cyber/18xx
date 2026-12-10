@@ -10,9 +10,9 @@ module Engine
         # The operating turn of a Finance House or Construction Company
         # (11.3, 11.3.3): first it may sell certificates it holds in other
         # companies (11.3.2), then one action: Buy one certificate, Start a
-        # company, Redeem one of its own certificates, Reissue certificates
-        # from its own treasury (11.3.1), Merge two companies (11.3.4), or
-        # Pass.
+        # company, Redeem one of its own certificates, Issue certificates
+        # from its own treasury (11.3.1), or Pass. Finance Houses and
+        # Construction Companies never merge.
         #
         # Start is offered as a 'bid' (the amount paid), which makes the
         # site show its auction screen: the startable companies as cards,
@@ -30,8 +30,7 @@ module Engine
           def actions(entity)
             return [] unless entity == current_entity
             return %w[bid pass] if @start_chosen
-            return %w[choose pass] if !buy_options(entity).empty? || !other_options(entity).empty? ||
-                                      !@game.merge_options(entity).empty?
+            return %w[choose pass] if !buy_options(entity).empty? || !other_options(entity).empty?
 
             available.empty? ? %w[pass] : %w[bid pass]
           end
@@ -67,13 +66,7 @@ module Engine
             return [] unless @game.financial?(entity)
             return [] if entity.cash < START_MIN
 
-            list = if !@game.finance_house?(entity)
-                     @game.startable_railways
-                   elsif @game.no_construction_companies?
-                     @game.finance_house_startable_railways(entity)
-                   else
-                     @game.startable_construction_companies
-                   end
+            list = @game.finance_house?(entity) ? @game.startable_construction_companies : @game.startable_railways
             list.select { |c| @game.control_ok?(entity, c, c.presidents_share.percent) } # 10.6
           end
 
@@ -167,12 +160,8 @@ module Engine
             if @game.financial?(company)
               return "Only a Finance House can start #{name}" unless @game.finance_house?(entity)
             else
-              if @game.no_construction_companies?
-                return "Only a Finance House can start #{name}" unless @game.finance_house?(entity)
-              else
-                return "A Finance House cannot start a Railway (#{name})" if @game.finance_house?(entity)
-                return "Only a Construction Company can start #{name}" unless @game.financial?(entity)
-              end
+              return "A Finance House cannot start a Railway (#{name})" if @game.finance_house?(entity)
+              return "Only a Construction Company can start #{name}" unless @game.financial?(entity)
               return "#{name} can be started only from phase 4" if company.id == 'ER' && !@game.phase.available?('4')
             end
             return "#{name} has already been started" unless company.presidents_share.owner == company
@@ -213,7 +202,7 @@ module Engine
             end
           end
 
-          # Sell (before the action), Redeem and Reissue buttons
+          # Sell (before the action), Redeem and Issue buttons
           def other_options(entity)
             return [] unless @game.financial?(entity)
 
@@ -260,11 +249,11 @@ module Engine
                 label: "Redeem #{@game.count_of([share])} Market Share (#{fmt[entity.share_price.price]})",
               }
             end
-            shares = @game.reissuable_shares(entity)
+            shares = @game.issuable_treasury_shares(entity)
             shares.size.downto(1) do |n|
               some = shares.first(n)
               list << {
-                choice: "reissue:#{n}",
+                choice: "issue:#{n}",
                 share: some.first,
                 label: "Issue #{@game.count_of(some)} Treasury #{n == 1 ? 'Share' : 'Shares'} " \
                        "(#{fmt[entity.share_price.price * n]})",
@@ -273,17 +262,15 @@ module Engine
             list
           end
 
-          # The turn menu: Start, Merge, Issue and Redeem (Pass is the Pass
+          # The turn menu: Start, Issue and Redeem (Pass is the Pass
           # button). Selling and buying shares of other companies are on those
           # companies' cards (card_choices).
           def choices
             entity = current_entity
             list = {}
             unless available.empty?
-              starts_cc = @game.finance_house?(entity) && !@game.no_construction_companies?
-              list['start'] = starts_cc ? 'Start a Construction Company' : 'Start a Railway'
+              list['start'] = @game.finance_house?(entity) ? 'Start a Construction Company' : 'Start a Railway'
             end
-            list.merge!(@game.merge_options(entity).to_h { |choice, label, _, _| [choice, label] })
             others = other_options(entity).reject { |o| o[:choice].start_with?('sell:') }
             list.merge!(others.sort_by { |o| o[:choice] == 'redeem' ? 1 : 0 }.to_h { |o| [o[:choice], o[:label]] })
             list
@@ -344,12 +331,11 @@ module Engine
           end
 
           # Cards of the corporations offered, below the acting corporation's
-          # own card: those with sales or purchases, and a merge's two
-          # companies
+          # own card: those with sales or purchases
           def show_other
             entity = current_entity
-            ((buy_options(entity) + other_options(entity).select { |o| o[:choice].start_with?('sell:') }).map { |o| o[:share].corporation } +
-             @game.merge_options(entity).flat_map { |_, _, s, r| [s, r] }).uniq - [entity]
+            (buy_options(entity) + other_options(entity).select { |o| o[:choice].start_with?('sell:') })
+              .map { |o| o[:share].corporation }.uniq - [entity]
           end
 
           def process_choose(action)
@@ -364,25 +350,17 @@ module Engine
               (@sold_companies ||= []) << shares.first.corporation
               return
             end
-            if %w[redeem reissue].include?(kind)
+            if %w[redeem issue].include?(kind)
               option = other_options(entity).find { |o| o[:choice] == action.choice }
               raise GameError, "#{entity.name} cannot #{kind} now" unless option
 
               case kind
               when 'redeem'
                 @game.redeem_share(entity, option[:share])
-              when 'reissue'
-                @game.issue_shares(entity, @game.reissuable_shares(entity).first(arg.to_i))
+              when 'issue'
+                @game.issue_shares(entity, @game.issuable_treasury_shares(entity).first(arg.to_i))
               end
               return pass!
-            end
-
-            if kind == 'merge'
-              option = @game.merge_options(entity).find { |choice, _, _, _| choice == action.choice }
-              raise GameError, "#{entity.name} cannot make that merge now" unless option
-
-              @game.perform_merge!(entity, option[2], option[3])
-              return pass! # the turn's action; no pass penalty
             end
 
             if action.choice == 'start'

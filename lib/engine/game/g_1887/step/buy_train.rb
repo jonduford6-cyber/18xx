@@ -11,17 +11,14 @@ module Engine
         # Railway with a route and no train must buy the cheapest train in
         # the depot. If it cannot pay, the money is raised one tier at a time
         # (as 1841 does for chains of corporations). Nobody issues shares to
-        # raise money for a train (8.9); only the option Legacy emergency
-        # issue keeps the old rule (see legacy_issue?, for recorded games):
-        #  1. (legacy only) the Railway issues as many certificates as
-        #     needed, or all it can (the standard emergency Issue panel);
-        #  2. a corporation president's treasury is swept into the Railway
+        # raise money for a train (8.9):
+        #  1. a corporation president's treasury is swept into the Railway
         #     (a gift); it then sells certificates it holds in other
-        #     companies (legacy: or issues its own), in the same panel, each
-        #     sale swept in at once; when it has nothing left, its price
-        #     moves one space left and the call climbs to its own president
-        #     (settle!, automatic, with log lines);
-        #  3. Lombard Street's treasury is swept in; the player at the top
+        #     companies, in the standard emergency panel, each sale swept in
+        #     at once; when it has nothing left, its price moves one space
+        #     left and the call climbs to its own president (settle!,
+        #     automatic, with log lines);
+        #  2. Lombard Street's treasury is swept in; the player at the top
         #     pays cash, sells with the standard sell buttons and contributes
         #     the rest when buying; a player who cannot cover declares
         #     bankruptcy (the standard button; see Step::Bankrupt). Only a
@@ -36,13 +33,12 @@ module Engine
         # of Railways the same player controls do.
         # Nobody sells more than is needed; no sale changes the Railway's
         # presidency. A corporation sells only shares of companies outside
-        # its own chain (unless the option Legacy emergency issue is on).
+        # its own chain.
         class BuyTrain < Engine::Step::BuyTrain
           include RailwayOnly
 
           def setup
             super
-            @issued = false
             @payer = nil
           end
 
@@ -115,35 +111,14 @@ module Engine
             top_player(railway)
           end
 
-          # The option Legacy emergency issue: the old rule, as recorded games
-          # were played (the emergency Issue)
-          def legacy_issue?
-            @game.optional_rules.include?(:legacy_emergency_issue)
-          end
-
-          def railway_issue_pending?(railway)
-            legacy_issue? && !@issued && !railway_issue_bundle(railway).empty?
-          end
-
           def player_stage?(railway)
-            emergency?(railway) && !railway_issue_pending?(railway) && !payer(railway).corporation?
+            emergency?(railway) && !payer(railway).corporation?
           end
 
-          # The Railway's emergency issue: as many certificates as cover the
-          # shortfall, or all it may (one bundle, sold together)
-          def railway_issue_bundle(railway)
-            shares = @game.reissuable_shares(railway)
-            price = railway.share_price&.price.to_i
-            return [] if shares.empty? || price.zero?
-
-            shares.first((shortfall(railway) + price - 1).div(price))
-          end
-
-          # The standard emergency Issue panel: the Railway's own issue, or
-          # the bundles of the corporation the call has reached
+          # The standard emergency panel: the bundles of the corporation the
+          # call has reached
           def issuable_shares(railway)
             return [] if !railway.corporation? || !emergency?(railway)
-            return [bundle_of(railway_issue_bundle(railway))] if railway_issue_pending?(railway)
 
             tier = payer(railway)
             return [] unless tier.corporation?
@@ -157,18 +132,17 @@ module Engine
             bundle
           end
 
-          # A corporation's bundles: its own certificates (issue) and those it
-          # holds in other companies, never more than needed, never one that
-          # changes the Railway's presidency
+          # A corporation's bundles: the certificates it holds in other
+          # companies, never more than needed, never one that changes the
+          # Railway's presidency
           def corporation_bundles(railway, corporation)
             need = shortfall(railway) - corporation.cash
             return [] unless need.positive?
 
-            own = legacy_issue? ? @game.reissuable_shares(corporation) : []
-            issues = (1..own.size).map { |n| own.first(n) }
-            sales = @game.legal_bundles(corporation).reject { |some| changes_presidency?(railway, corporation, some) }
-            sales = sales.reject { |some| in_own_chain?(corporation, some) } unless legacy_issue?
-            (issues + sales).select { |some| no_more_than_needed?(some, need) }
+            @game.legal_bundles(corporation)
+                 .reject { |some| changes_presidency?(railway, corporation, some) }
+                 .reject { |some| in_own_chain?(corporation, some) }
+                 .select { |some| no_more_than_needed?(some, need) }
           end
 
           # 8.9: a corporation sells only shares of companies outside its own
@@ -241,21 +215,15 @@ module Engine
           end
 
           def issue_text(railway)
-            tier = railway_issue_pending?(railway) ? railway : payer(railway)
-            return 'Emergency Issue' if tier == railway
-            return "#{tier.name} Emergency Issue or Sell (for #{railway.name})" if legacy_issue?
-
-            "#{tier.name} Emergency Sale (for #{railway.name})"
+            "#{payer(railway).name} Emergency Sale (for #{railway.name})"
           end
 
-          def issue_verb(railway)
-            return 'sell' unless legacy_issue?
-
-            railway_issue_pending?(railway) ? 'issue' : 'issue or sell'
+          def issue_verb(_railway)
+            'sell'
           end
 
           def issuing_corporation(railway)
-            railway_issue_pending?(railway) || !payer(railway).corporation? ? railway : payer(railway)
+            payer(railway).corporation? ? payer(railway) : railway
           end
 
           def issue_corp_name(bundle)
@@ -269,15 +237,9 @@ module Engine
               raise GameError, "Cannot sell #{bundle.percent}% of #{bundle.corporation.name} now"
             end
 
-            owner = bundle.owner
-            if owner == bundle.corporation
-              raise GameError, 'Nobody issues shares to raise money for a train' unless legacy_issue?
+            raise GameError, 'Nobody issues shares to raise money for a train' if bundle.owner == bundle.corporation
 
-              @game.issue_shares(owner, bundle.shares)
-              @issued = true if owner == railway
-            else
-              @game.sell_bundle(bundle.shares, one: bundle.partial?)
-            end
+            @game.sell_bundle(bundle.shares, one: bundle.partial?)
             settle!(railway)
           end
 
@@ -288,7 +250,6 @@ module Engine
           # the call reaches it.
           def settle!(railway)
             return if !railway&.corporation? || !emergency?(railway)
-            return if railway_issue_pending?(railway)
 
             loop do
               short = shortfall(railway)

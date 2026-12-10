@@ -134,9 +134,9 @@ module Engine
           {
             name: 'Lombard Street',
             sym: 'LS',
-            value: 135,
+            value: 200,
             revenue: 0,
-            desc: 'Comes with one BAWR (RR) share and one more Railroad share. Does not close. Its owner may buy one share per Stock Round for Lombard Street, or start a company, paying from its treasury and then his own cash. Each purchase moves the Confidence Track forward one space, and at space 7 the game ends.',
+            desc: 'Comes with one BAWR (RR) share and one more Railroad share. The price paid for it goes into Lombard Street\'s treasury. Does not close. Its owner may buy one share per Stock Round for Lombard Street, or start a company, paying from its treasury and then his own cash. Each purchase moves the Confidence Track forward one space, and at space 7 the game ends.',
             abilities: [],
             color: nil,
           },

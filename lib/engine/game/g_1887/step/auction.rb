@@ -195,7 +195,9 @@ module Engine
           end
 
           # Payment goes to the bank; after_buy_company then handles the
-          # Charters, Concessions and BAGS privates as before.
+          # Charters, Concessions, BAGS privates and Lombard Street (the
+          # Charter's and Lombard Street's price go on from the bank into
+          # their treasuries).
           def assign_item(player, company, price)
             company.owner = player
             player.companies << company

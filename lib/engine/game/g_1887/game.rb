@@ -772,7 +772,8 @@ module Engine
           return unless card
 
           comes = fourth ? "Comes with one BAWR (RR) share and one #{fourth.name} (RR) share." : 'Comes with one BAWR (RR) share.'
-          card.desc = "#{comes} Does not close. Its owner may buy one share per Stock Round for Lombard Street, or start a " \
+          card.desc = "#{comes} The price paid for it goes into Lombard Street's treasury. Does not close. " \
+                      'Its owner may buy one share per Stock Round for Lombard Street, or start a ' \
                       'company, paying from its treasury and then his own cash. Each purchase moves the Confidence Track ' \
                       'forward one space, and at space 7 the game ends.'
         end
@@ -1597,7 +1598,7 @@ module Engine
             return give_presidency(player, corporation_by_id(rail_id))
           end
 
-          return take_lombard(player, company) if company.id == 'LS'
+          return take_lombard(player, company, price) if company.id == 'LS'
 
           bags = BAGS_PRIVATES.include?(company.id)
           return give_pool_share(player, corporation_by_id('BAGS')) if bags
@@ -1623,10 +1624,17 @@ module Engine
 
         # The Lombard Street private never closes: its buyer owns Lombard
         # Street for the whole game and the card stays on the player's card,
-        # where it counts as one certificate (but its face value is not scored)
-        def take_lombard(player, company)
+        # where it counts as one certificate (but its face value is not scored).
+        # The whole price paid in the Initial Auction (winning bid or forced
+        # face value) goes from the bank into Lombard Street's treasury, as a
+        # Charter's bid goes into its Finance House
+        def take_lombard(player, company, price)
           lombard.owner = player
           @log << "#{player.name} becomes the owner of #{lombard.full_name} (#{company.name} does not close)"
+          return unless price.positive?
+
+          @bank.spend(price, lombard)
+          @log << "#{lombard.full_name} receives #{format_currency(price)} into its treasury"
         end
 
         # Privates that each come with one 10% BAGS certificate from the

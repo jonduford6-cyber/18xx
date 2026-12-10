@@ -11,12 +11,11 @@ module Engine
         # Railway with a route and no train must buy the cheapest train in
         # the depot. If it cannot pay, the money is raised one tier at a time
         # (as 1841 does for chains of corporations). Nobody issues shares to
-        # raise money for a train (8.9):
-        #  1. a corporation president's treasury is swept into the Railway
-        #     (a gift); it then sells certificates it holds in other
-        #     companies, in the standard emergency panel, each sale swept in
-        #     at once; when it has nothing left, its price moves one space
-        #     left and the call climbs to its own president (settle!,
+        # raise money for a train, and no corporation sells shares (8.9):
+        #  1. a corporation president (Finance House or Construction
+        #     Company) gives only the cash in its treasury, swept into the
+        #     Railway (a gift); if that is not enough, its price moves one
+        #     space left and the call climbs to its own president (settle!,
         #     automatic, with log lines);
         #  2. Lombard Street's treasury is swept in; the player at the top
         #     pays cash, sells with the standard sell buttons and contributes
@@ -31,9 +30,8 @@ module Engine
         # screen asks the buyer to confirm that consent. Such a train never
         # blocks bankruptcy (its president could always refuse); only trains
         # of Railways the same player controls do.
-        # Nobody sells more than is needed; no sale changes the Railway's
-        # presidency. A corporation sells only shares of companies outside
-        # its own chain.
+        # A player sells no more than is needed, and no sale changes the
+        # Railway's presidency.
         class BuyTrain < Engine::Step::BuyTrain
           include RailwayOnly
 
@@ -45,7 +43,7 @@ module Engine
           def actions(entity)
             railway = current_entity
             if railway && emergency?(railway)
-              return issuable_shares(railway).empty? ? %w[buy_train] : %w[buy_train sell_shares] if entity == railway
+              return %w[buy_train] if entity == railway
               return %w[sell_shares] if entity == top_player(railway) && player_stage?(railway)
 
               return []
@@ -115,41 +113,11 @@ module Engine
             emergency?(railway) && !payer(railway).corporation?
           end
 
-          # The standard emergency panel: the bundles of the corporation the
-          # call has reached
-          def issuable_shares(railway)
-            return [] if !railway.corporation? || !emergency?(railway)
-
-            tier = payer(railway)
-            return [] unless tier.corporation?
-
-            corporation_bundles(railway, tier).map { |some| bundle_of(some) }
-          end
-
-          def bundle_of(shares)
-            bundle = ShareBundle.new(shares)
-            bundle.share_price = shares.first.corporation.share_price.price
-            bundle
-          end
-
-          # A corporation's bundles: the certificates it holds in other
-          # companies, never more than needed, never one that changes the
-          # Railway's presidency
-          def corporation_bundles(railway, corporation)
-            need = shortfall(railway) - corporation.cash
-            return [] unless need.positive?
-
-            @game.legal_bundles(corporation)
-                 .reject { |some| changes_presidency?(railway, corporation, some) }
-                 .reject { |some| in_own_chain?(corporation, some) }
-                 .select { |some| no_more_than_needed?(some, need) }
-          end
-
-          # 8.9: a corporation sells only shares of companies outside its own
-          # chain (itself and every company it presides over, directly or
-          # through others: the test of the final scoring)
-          def in_own_chain?(corporation, shares)
-            @game.control_holders(corporation).include?(shares.first.corporation)
+          # The standard emergency panel stays empty: in an emergency no
+          # corporation issues or sells shares (8.9); only the player at the
+          # top sells, with the standard sell buttons
+          def issuable_shares(_railway)
+            []
           end
 
           def changes_presidency?(railway, seller, shares)
@@ -195,39 +163,17 @@ module Engine
             end
 
             wanted = bundle.shares.map(&:id).sort
-            if entity == railway
-              issuable_shares(railway).any? { |b| b.shares.map(&:id).sort == wanted }
-            else
-              entity == top_player(railway) && player_stage?(railway) && bundle.owner == entity &&
-                player_bundles(railway).any? { |some| some.map(&:id).sort == wanted }
-            end
+            entity != railway && entity == top_player(railway) && player_stage?(railway) && bundle.owner == entity &&
+              player_bundles(railway).any? { |some| some.map(&:id).sort == wanted }
           end
 
-          # Off, so that the standard screen does not suggest buying a train
-          # from another company (1887 allows only the cheapest depot train);
-          # the issue still comes first, as the panel and actions enforce
+          # Off: nobody issues in an emergency (8.9)
           def must_issue_before_ebuy?(_railway)
             false
           end
 
           def ebuy_president_can_contribute?(railway)
             player_stage?(railway)
-          end
-
-          def issue_text(railway)
-            "#{payer(railway).name} Emergency Sale (for #{railway.name})"
-          end
-
-          def issue_verb(_railway)
-            'sell'
-          end
-
-          def issuing_corporation(railway)
-            payer(railway).corporation? ? payer(railway) : railway
-          end
-
-          def issue_corp_name(bundle)
-            bundle.corporation == bundle.owner ? 'Treasury ' : "#{bundle.corporation.name} "
           end
 
           def process_sell_shares(action)
@@ -243,11 +189,11 @@ module Engine
             settle!(railway)
           end
 
-          # The automatic part, run after every action of the emergency: the
-          # corporations' cash is swept into the Railway, and the call climbs
-          # past each corporation that has nothing left to give or sell (its
-          # price one space left). Lombard Street's treasury is swept in when
-          # the call reaches it.
+          # The automatic part, run after every action of the emergency: each
+          # corporation's cash is swept into the Railway, and the call climbs
+          # past each corporation whose cash is not enough (its price one
+          # space left; it never sells shares). Lombard Street's treasury is
+          # swept in when the call reaches it.
           def settle!(railway)
             return if !railway&.corporation? || !emergency?(railway)
 
@@ -258,7 +204,7 @@ module Engine
 
               if tier.corporation?
                 sweep(tier, railway, short)
-                break if shortfall(railway) <= 0 || !corporation_bundles(railway, tier).empty?
+                break if shortfall(railway) <= 0
 
                 up = tier.owner
                 @log << "#{tier.name} cannot cover the remaining #{@game.format_currency(shortfall(railway))}; " \
@@ -305,7 +251,7 @@ module Engine
             settle!(railway)
             need = action.price - railway.cash
             if emergency?(railway) && need.positive?
-              raise GameError, "#{railway.name} must first issue" unless player_stage?(railway)
+              raise GameError, "#{railway.name}: the call has not reached a player yet" unless player_stage?(railway)
 
               player = top_player(railway)
               raise GameError, "#{player.name} must sell certificates first" if player.cash < need

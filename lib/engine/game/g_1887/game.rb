@@ -1962,8 +1962,9 @@ module Engine
           step&.active? ? step.player_cannot_cover?(player, corporation) : false
         end
 
-        # The standard emergency Issue panel's bundles (1887's Buy Trains
-        # step decides)
+        # The standard emergency Issue panel's bundles: always none, since no
+        # corporation issues or sells shares in an emergency (8.9; 1887's
+        # Buy Trains step decides)
         def emergency_issuable_bundles(corporation)
           step = @round.steps.find { |s| s.is_a?(G1887::Step::BuyTrain) }
           step&.active? ? step.issuable_shares(corporation) : []

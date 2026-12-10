@@ -107,7 +107,7 @@ module Engine
         HEXES = {
           red: {
             ['F28'] => 'offboard=revenue:yellow_30|brown_70;path=a:0,b:_0',
-            ['A13'] => 'offboard=revenue:yellow_20|brown_60;path=a:4,b:_0;path=a:5,b:_0',
+            ['A13'] => 'offboard=revenue:yellow_20|brown_60;path=a:1,b:_0;path=a:4,b:_0;path=a:5,b:_0',
             ['E3'] => 'offboard=revenue:yellow_20|brown_50;path=a:4,b:_0;path=a:5,b:_0',
             ['F22'] => 'offboard=revenue:yellow_40|brown_90;path=a:0,b:_0;path=a:4,b:_0',
             ['N12'] => 'offboard=revenue:yellow_10|brown_40;path=a:1,b:_0;path=a:3,b:_0',
@@ -127,14 +127,16 @@ module Engine
             ['A15'] => 'path=a:1,b:5',
             ['B16'] => 'path=a:2,b:5',
             ['C17'] => 'path=a:2,b:5',
+            # J16: straight from the south-west edge (K15) to the north-east edge (I17).
+            ['J16'] => 'path=a:0,b:3',
           },
           white: {
-            %w[A9 B8 B12 C9 C15 E7 E11 E13 F10 F18 F20 G9 G17 G23 G25 G27 H8 H12 H18 H22 H24 I11 I15 I17 I19 I21 J10 J16 K7 K9 K15 K17 L6 L10 L12 L16 M7 M9 M13 N8] => 'blank',
+            %w[A9 B8 B12 C9 C15 D6 E11 E13 F10 F18 F20 G9 G17 G23 G25 G27 H8 H12 H18 H22 H24 I11 I15 I17 I19 I21 J10 K7 K9 K15 K17 L6 L10 L12 L16 M7 M9 M13 N8] => 'blank',
             %w[A11 B10 C13 D16 E5 E9 F26 G7 I13 K11 L8 N10] => 'city=revenue:0',
             %w[C11 D10 D14 E15 F6 F14 G13 G15 H10 I9 L14 M11] => 'town=revenue:0',
             %w[F8 H16 J12] => 'town=revenue:0;town=revenue:0',
             %w[D4 F4] => 'upgrade=cost:40,terrain:mountain',
-            %w[B14 D6 D8] => 'upgrade=cost:30,terrain:mountain',
+            %w[B14 D8 E7] => 'upgrade=cost:30,terrain:mountain',
             ['D18'] => 'upgrade=cost:30,terrain:water',
             ['E17'] => 'upgrade=cost:20,terrain:water',
             ['H20'] => 'upgrade=cost:40,terrain:swamp',

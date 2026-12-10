@@ -123,9 +123,13 @@ module Engine
             ['G11'] => 'path=a:1,b:4;path=a:1,b:3',
             # H14: from the west edge, forking to the north-west and to the north-east.
             ['H14'] => 'path=a:1,b:2;path=a:1,b:3',
+            # Corridor A13 (Bolivia / Paraguay) -> A15 -> B16 -> C17 -> D18 (water).
+            ['A15'] => 'path=a:1,b:5',
+            ['B16'] => 'path=a:2,b:5',
+            ['C17'] => 'path=a:2,b:5',
           },
           white: {
-            %w[A9 A15 B8 B12 B16 C9 C15 C17 E7 E11 E13 F10 F18 F20 G9 G17 G23 G25 G27 H8 H12 H18 H22 H24 I11 I15 I17 I19 I21 J10 J16 K7 K9 K15 K17 L6 L10 L12 L16 M7 M9 M13 N8] => 'blank',
+            %w[A9 B8 B12 C9 C15 E7 E11 E13 F10 F18 F20 G9 G17 G23 G25 G27 H8 H12 H18 H22 H24 I11 I15 I17 I19 I21 J10 J16 K7 K9 K15 K17 L6 L10 L12 L16 M7 M9 M13 N8] => 'blank',
             %w[A11 B10 C13 D16 E5 E9 F26 G7 I13 K11 L8 N10] => 'city=revenue:0',
             %w[C11 D10 D14 E15 F6 F14 G13 G15 H10 I9 L14 M11] => 'town=revenue:0',
             %w[F8 H16 J12] => 'town=revenue:0;town=revenue:0',
